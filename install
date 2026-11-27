@@ -1,0 +1,110 @@
+#!/bin/bash
+set -euo pipefail
+
+usage="Usage: $0 [--dry-run] [--docker] [--android-studio] [--xcode]"
+preview=false
+docker=false
+android_studio=false
+xcode=false
+for option in "$@"; do
+  case "$option" in
+    --dry-run) preview=true ;;
+    --docker) docker=true ;;
+    --android-studio) android_studio=true ;;
+    --xcode) xcode=true ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) echo "Unknown option: $option" >&2; echo "$usage" >&2; exit 2 ;;
+  esac
+done
+[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || {
+  echo "This setup targets an Apple Silicon Mac. Run it from a native macOS terminal." >&2
+  exit 1
+}
+
+# Look beyond the current shell for the tools commonly installed per user.
+export PATH="$PATH:$HOME/.local/bin:$HOME/.opencode/bin:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
+run() {
+  if "$preview"; then
+    printf 'Would run:'
+    printf ' %q' "$@"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
+
+if ! command -v brew >/dev/null; then
+  if "$preview"; then
+    echo "Would install Homebrew."
+  else
+    installer=$(mktemp -t mac-code-tools)
+    trap 'rm -f "$installer"' EXIT
+    /usr/bin/curl --fail --silent --show-error --location \
+      https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$installer"
+    /bin/bash "$installer"
+  fi
+fi
+
+cli() {
+  local binary=$1
+  shift
+  if command -v "$binary" >/dev/null; then
+    echo "Found $binary"
+  else
+    run "$@"
+  fi
+}
+
+app_installed() {
+  if [[ -d "/Applications/$1.app" || -d "$HOME/Applications/$1.app" ]]; then
+    echo "Found $1.app"
+    return 0
+  fi
+  return 1
+}
+
+app() {
+  app_installed "$1" || run brew install --cask "$2"
+}
+
+# Development CLIs and runtimes
+cli gh       brew install gh
+cli rg       brew install ripgrep
+cli jq       brew install jq
+cli uv       brew install uv
+cli go       brew install go
+cli node     brew install node
+cli firebase brew install firebase-cli
+
+# Coding agents
+cli codex    brew install --cask codex
+cli claude   brew install --cask claude-code
+cli gemini   brew install gemini-cli
+cli opencode brew install opencode
+cli hermes   brew install hermes-agent
+cli kimi     uv tool install kimi-cli
+cli dsh      npm install --global --prefix "$HOME/.local" @deepseek-ai/dsh@0.2.2-rc.1
+
+# Editors and coding workspaces
+app "Visual Studio Code" visual-studio-code
+app "Cursor"             cursor
+app "iTerm"              iterm2
+app "Repo Prompt"        repo-prompt
+app "Herdr"              herdr-app
+
+if "$docker"; then
+  app "Docker" docker-desktop
+fi
+if "$android_studio"; then
+  app "Android Studio" android-studio
+fi
+if "$xcode" && ! app_installed Xcode; then
+  cli mas brew install mas
+  echo 'Sign in to the Mac App Store to download Xcode.'
+  run mas get 497799835
+fi
+
+if ! "$preview"; then
+  echo 'Setup complete. Sign in when you first open a tool.'
+  echo 'If needed, add /opt/homebrew/bin and ~/.local/bin to your shell PATH.'
+fi
