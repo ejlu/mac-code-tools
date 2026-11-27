@@ -1,17 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 
-usage="Usage: $0 [--dry-run] [--docker] [--android-studio] [--xcode]"
+usage="Usage: $0 [--dry-run] [--docker] [--android-studio] [--xcode] [--zsh]"
 preview=false
 docker=false
 android_studio=false
 xcode=false
+zsh_shortcuts=false
 for option in "$@"; do
   case "$option" in
     --dry-run) preview=true ;;
     --docker) docker=true ;;
     --android-studio) android_studio=true ;;
     --xcode) xcode=true ;;
+    --zsh) zsh_shortcuts=true ;;
     -h|--help) echo "$usage"; exit 0 ;;
     *) echo "Unknown option: $option" >&2; echo "$usage" >&2; exit 2 ;;
   esac
@@ -102,6 +104,47 @@ if "$xcode" && ! app_installed Xcode; then
   cli mas brew install mas
   echo 'Sign in to the Mac App Store to download Xcode.'
   run mas get 497799835
+fi
+
+if "$zsh_shortcuts"; then
+  cli ffmpeg brew install ffmpeg
+  profile_dir="$HOME/.config/mac-code-tools"
+  zshrc="${ZDOTDIR:-$HOME}/.zshrc"
+  source_line='[[ -r "$HOME/.config/mac-code-tools/shortcuts.zsh" ]] && source "$HOME/.config/mac-code-tools/shortcuts.zsh"'
+  if "$preview"; then
+    echo "Would install shortcuts in $profile_dir/shortcuts.zsh and enable them in $zshrc."
+  else
+    mkdir -p "$profile_dir" "$(dirname "$zshrc")"
+    shortcuts=$(mktemp "$profile_dir/shortcuts.XXXXXX")
+    cat > "$shortcuts" <<'ZSH'
+# Installed by mac-code-tools --zsh. Existing shell commands take precedence.
+whence gp >/dev/null || alias gp='git pull'
+whence gpush >/dev/null || alias gpush='git push'
+whence gr >/dev/null || alias gr='git checkout staging && git pull && git checkout - && git rebase staging'
+whence gcb >/dev/null || alias gcb='git checkout -b'
+whence gcm >/dev/null || alias gcm='git checkout main && git pull'
+whence kimi-ug >/dev/null || alias kimi-ug='uv tool upgrade kimi-cli --no-cache'
+
+if ! whence getgif >/dev/null; then
+  function getgif {
+    if [[ -z ${1:-} ]]; then
+      print -u2 'usage: getgif input [out.gif] [width] [fps]'
+      return 1
+    fi
+    local input="$1" width="${3:-960}" fps="${4:-15}"
+    local output="${2:-${input%.*}.gif}"
+    ffmpeg -hide_banner -y -i "$input" \
+      -filter_complex "[0:v]fps=${fps},scale=${width}:-1:flags=lanczos,split[v0][v1];[v0]palettegen[p];[v1][p]paletteuse=dither=bayer" \
+      "$output"
+  }
+fi
+ZSH
+    mv -f "$shortcuts" "$profile_dir/shortcuts.zsh"
+    if [[ ! -f "$zshrc" ]] || ! grep -Fqx -- "$source_line" "$zshrc"; then
+      printf '\n%s\n' "$source_line" >> "$zshrc"
+    fi
+    echo "Shell shortcuts installed. Open a new zsh session to use them."
+  fi
 fi
 
 if ! "$preview"; then

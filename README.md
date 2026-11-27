@@ -26,3 +26,19 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Open the tools you use and sign in.
+
+## Personal zsh shortcuts
+
+Append `--zsh` to the Terminal command above, or run `./install --zsh` from a checkout. Open a new terminal tab to use the shortcuts. Any command already defined in that shell keeps its meaning. For example, run `whence -v gp` to check what `gp` does when a Git plugin also defines it.
+
+| Command | Action |
+| --- | --- |
+| `gp` | Pull the current Git branch. |
+| `gpush` | Push the current Git branch. |
+| `gcb NAME` | Create and check out a branch. |
+| `gcm` | Check out `main` and pull. |
+| `gr` | Check out `staging`, pull, return to the previous branch, and rebase it onto `staging`. |
+| `kimi-ug` | Upgrade the uv-managed Kimi CLI. |
+| `getgif INPUT [OUTPUT] [WIDTH] [FPS]` | Convert a video to a GIF with FFmpeg. Defaults to a sibling `.gif`, 960 pixels wide at 15 fps. Replaces an existing output file. |
+
+The installer adds FFmpeg if needed, writes `~/.config/mac-code-tools/shortcuts.zsh`, and appends one source line to `.zshrc` in your home directory (or exported `ZDOTDIR`). Rerunning `--zsh` updates the shortcuts file. To disable them, remove that source line and start a new shell.
